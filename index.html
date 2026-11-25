@@ -98,6 +98,7 @@ select:focus-visible{outline:3px solid var(--ev);outline-offset:2px}
 <div class="tab" id="tab-a" hidden>
 <section class="card"><h2>Weryfikacja baków</h2><div id="verify"></div></section>
 <section class="card"><h2>Spalanie</h2><div id="sp1"></div><div id="sp2"></div><h3 style="font-size:15px;margin:18px 0 4px">Średnia baku narastająco (l/100 km)</h3><select id="avgSel" aria-label="Wybierz bak" hidden></select><div id="sp3"></div><div id="sp4"></div></section>
+<section class="card"><h2>Tempo jazdy</h2><div id="pace"></div></section>
 <section class="card"><h2>Trendy</h2><div id="trends"></div></section>
 <section class="card"><h2>Moje trasy</h2><div id="routes"></div></section>
 <section class="card"><h2>Temperatura</h2>
@@ -407,6 +408,23 @@ function renderVerify(ALL){
  if(sum(R,x=>x.od)<600)h+='<p class="mute" style="margin:8px 0 0">Wynik z jednego krótkiego baku jest niepewny: błąd tankowania rzędu pół litra to kilka procent. Stabilizuje się po kilku bakach.</p>';
  el.innerHTML=h;
 }
+function renderPace(ALL){
+ const el=$('#pace'),note=s=>`<p class="mute" style="margin:8px 0 0">${s}</p>`,sum=(a,f)=>a.reduce((q,x)=>q+f(x),0),at=f=>Date.parse(f.date+'T'+(f.time||'12:00')),
+  T=ALL.filter(t=>t.dist>0).map(t=>({t,r:calc(t)})),R=[];
+ segs(FUEL).forEach(({a,b,s,e})=>{
+  const tt=T.filter(({t})=>{const k=tk(t);return k>=s&&k<e}),D=sum(tt,x=>x.t.dist),F=sum(tt,x=>x.r.fuel||0),days=((b?at(b):Date.now())-at(a))/864e5;
+  if(!(days>0)||(!b&&!tt.length))return;
+  const od=b&&a.odo>0&&b.odo>a.odo?b.odo-a.odo:null,lit=b&&b.litres>0?b.litres:null,
+   ct=b?(b.total>0?b.total:(lit&&b.price>0?lit*b.price:null)):(a.price>0?F*a.price:null);
+  R.push({a,b,days,km:od??D,lit:lit??F,ct,min:sum(tt,x=>x.t.dur||0),fb:!!b&&!(od&&lit)});
+ });
+ if(!R.length){el.innerHTML=note('Tabela pojawi się, gdy będzie bak z przejazdami: potrzebne jest co najmniej jedno tankowanie.');return}
+ const w=(v,d,n)=>v==null?'—':nf(v/d*7,n),row=x=>`<tr><td>${sd(x.a.date)}–${x.b?sd(x.b.date):'teraz'}${x.fb?' *':''}<br><small class="mute">${nf(x.days,0)} dni${!x.b?' · w toku'+(x.days<3?', mało danych':''):''}</small></td><td class="r">${w(x.km,x.days,0)}</td><td class="r">${w(x.lit,x.days,1)}</td><td class="r">${w(x.ct,x.days,0)}</td><td class="r">${w(x.min,x.days,0)}</td></tr>`,
+  C=R.filter(x=>x.b);
+ let avg='';
+ if(C.length>1){const dd0=sum(C,x=>x.days),Cc=C.filter(x=>x.ct!=null);avg=`<tr class="tot"><td>Średnio<br><small class="mute">zamknięte baki</small></td><td class="r">${nf(sum(C,x=>x.km)/dd0*7,0)}</td><td class="r">${nf(sum(C,x=>x.lit)/dd0*7,1)}</td><td class="r">${Cc.length?nf(sum(Cc,x=>x.ct)/sum(Cc,x=>x.days)*7,0):'—'}</td><td class="r">${nf(sum(C,x=>x.min)/dd0*7,0)}</td></tr>`}
+ el.innerHTML=`<table class="rt"><thead><tr><th>Bak</th><th class="r">km</th><th class="r">litry</th><th class="r">zł</th><th class="r">min jazdy</th></tr></thead><tbody>${[...R].reverse().map(row).join('')}${avg}</tbody></table>`+note('Wszystkie wartości są przeliczone na tydzień. Zamknięty bak: km z licznika, litry i koszt z tankowania (Fuelio). Czas jazdy pochodzi z Twoich wpisów, więc pominięte krótkie przejazdy zaniżają go nieznacznie. Bak w toku liczy się z wpisów i na początku może mocno się wahać.'+(R.some(x=>x.fb)?' * Brak przebiegu lub litrów, użyto sumy wpisów.':''));
+}
 let avgKey=null;
 function scatter(P,ref,lab){
  const W=300,H=190,PL=34,PR=8,PT=10,PB=24,ys=P.map(p=>p.y).sort((a,b)=>a-b),p90=ys[Math.floor(ys.length*.9)]||10,ymax=Math.max(10,2*Math.ceil(p90*1.4/2)),lx=Math.log10,
@@ -483,6 +501,7 @@ async function render(){
  try{renderTemp(ALL)}catch(e){}
  try{renderVerify(ALL)}catch(e){}
  try{renderSpal(ALL)}catch(e){}
+ try{renderPace(ALL)}catch(e){}
  const SG=segs(FUEL).reverse();let seg=null;
  if(period==='tank'){seg=SG.find(x=>fk(x.a)===tankKey)||SG.find(x=>x.b)||SG[0]||null;if(seg)tankKey=fk(seg.a);L=seg?L.filter(t=>{const k=tk(t);return k>=seg.s&&k<seg.e}):[]}
  $('#tankSel').hidden=!(period==='tank'&&SG.length);
