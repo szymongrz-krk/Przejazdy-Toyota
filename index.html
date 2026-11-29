@@ -332,13 +332,20 @@ $('#tempFill').onclick=async()=>{
 let RPT=null;
 const wk=d=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()-(x.getDay()+6)%7);return x.toLocaleDateString('sv-SE')},sd=d=>d.slice(8,10)+'.'+d.slice(5,7);
 const tcol=v=>v==null?'#8a97a1':v<0?'#2f6fe4':v<10?'#f2f4f6':v<=25?'#f4c20d':'#d4101f';
+let tgN=0;
 function tline(s,x,yr,f){
- const P=s.v.map((v,i)=>v==null?null:{x:x(i),y:yr(v),v}),ol='stroke:rgba(128,128,128,.85);stroke-width:1';let g='';
- for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1];if(!a||!b)continue;
-  const ts=[0,10,25].filter(c=>Math.min(a.v,b.v)<c&&c<Math.max(a.v,b.v)).map(c=>(c-a.v)/(b.v-a.v)).sort((p,q)=>p-q),cut=[0,...ts,1];
-  for(let k=0;k<cut.length-1;k++){const t0=cut[k],t1=cut[k+1],c=tcol(a.v+(b.v-a.v)*(t0+t1)/2),p=t=>`${f(a.x+(b.x-a.x)*t)},${f(a.y+(b.y-a.y)*t)}`;
-   if(c==='#f2f4f6')g+=`<polyline points="${p(t0)} ${p(t1)}" style="fill:none;stroke:rgba(128,128,128,.85);stroke-width:4;stroke-linecap:round"/>`;
-   g+=`<polyline points="${p(t0)} ${p(t1)}" style="fill:none;stroke:${c};stroke-width:2;stroke-linecap:round"/>`}}
+ const P=s.v.map((v,i)=>v==null?null:{x:x(i),y:yr(v),v}),ok=P.filter(Boolean),id='tg'+(tgN++),ol='stroke:rgba(128,128,128,.85);stroke-width:1';
+ let g='';
+ if(ok.length>1){
+  const x1=ok[0].x,x2=ok[ok.length-1].x,off=px=>((px-x1)/((x2-x1)||1)).toFixed(4),st=[],runs=[];let cur=[];
+  for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1];if(!a||!b)continue;
+   const ts=[0,10,25].filter(c=>Math.min(a.v,b.v)<c&&c<Math.max(a.v,b.v)).map(c=>(c-a.v)/(b.v-a.v)).sort((p,q)=>p-q),cut=[0,...ts,1];
+   for(let k=0;k<cut.length-1;k++){const c=tcol(a.v+(b.v-a.v)*(cut[k]+cut[k+1])/2);st.push(`<stop offset="${off(a.x+(b.x-a.x)*cut[k])}" stop-color="${c}"/><stop offset="${off(a.x+(b.x-a.x)*cut[k+1])}" stop-color="${c}"/>`)}}
+  P.forEach(p=>{if(p)cur.push(p);else{if(cur.length>1)runs.push(cur);cur=[]}});if(cur.length>1)runs.push(cur);
+  g+=`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(x1)}" y1="0" x2="${f(x2)}" y2="0">${st.join('')}</linearGradient></defs>`;
+  runs.forEach(r=>{const d=r.map((p,i)=>(i?'L':'M')+f(p.x)+' '+f(p.y)).join('');
+   g+=`<path d="${d}" fill="none" stroke="rgba(128,128,128,.55)" stroke-width="4" stroke-dasharray="6 4"/><path d="${d}" fill="none" stroke="url(#${id})" stroke-width="2" stroke-dasharray="6 4"/>`})
+ }
  P.forEach(p=>{if(p)g+=`<rect x="${f(p.x-3.2)}" y="${f(p.y-3.2)}" width="6.4" height="6.4" transform="rotate(45 ${f(p.x)} ${f(p.y)})" style="fill:${tcol(p.v)};${ol}"/>`});
  return g;
 }
@@ -367,7 +374,7 @@ function renderTrends(ALL,tgt,noBak){
   if(r.iceDist!=null){w.d+=t.dist;w.e+=t.dist-r.iceDist}
   if(t.temp!=null){w.tw+=t.temp*t.dist;w.td+=t.dist}});
  const ks=Object.keys(W).sort().slice(-26),lab=ks.map(sd),cs=g=>g[1]>0?g[0]/g[1]*100:null;
- let h=h3('Spalanie tydzień po tygodniu (l/100 km)')+chart([{n:'Miasto (do 12 km)',c:'var(--org)',v:ks.map(k=>cs(W[k].c))},{n:'Trasa (powyżej 12 km)',c:'var(--ev)',v:ks.map(k=>cs(W[k].t))},...(ks.some(k=>W[k].td)?[{n:'Temperatura (prawa oś)',c:'#8a97a1',v:ks.map(k=>W[k].td?W[k].tw/W[k].td:null),r:1,tc:1,u:' °C'}]:[])],lab,1)+note('Miasto i trasa osobno, bo długie trasy zaniżają średnią. Linia z rombami to średnia temperatura tygodnia (prawa oś, ważona kilometrami), pokolorowana jak temperatury w historii: niebieska poniżej 0 °C, biała 0–10, żółta 10–25, czerwona powyżej 25. Punkt to poniedziałek danego tygodnia; tygodnie z małą liczbą km mogą mocno odbiegać.');
+ let h=h3('Spalanie tydzień po tygodniu (l/100 km)')+chart([{n:'Miasto (do 12 km)',c:'var(--org)',v:ks.map(k=>cs(W[k].c))},{n:'Trasa (powyżej 12 km)',c:'var(--ev)',v:ks.map(k=>cs(W[k].t))},...(ks.some(k=>W[k].td)?[{n:'Temperatura (prawa oś)',c:'#8a97a1',v:ks.map(k=>W[k].td?W[k].tw/W[k].td:null),r:1,tc:1,u:' °C'}]:[])],lab,1)+note('Miasto i trasa osobno, bo długie trasy zaniżają średnią. Przerywana linia z rombami to średnia temperatura tygodnia (prawa oś, ważona kilometrami), pokolorowana jak temperatury w historii: niebieska poniżej 0 °C, biała 0–10, żółta 10–25, czerwona powyżej 25. Punkt to poniedziałek danego tygodnia; tygodnie z małą liczbą km mogą mocno odbiegać.');
  h+=h3('Udział trybu EV w dystansie (%)')+chart([{n:'EV',c:'var(--ev)',v:ks.map(k=>W[k].d>0?W[k].e/W[k].d*100:null)}],lab,0);
  const bk=[];if(!noBak){
  segs(FUEL).forEach(({a,b,s,e})=>{
