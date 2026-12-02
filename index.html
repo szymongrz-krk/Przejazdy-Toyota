@@ -349,7 +349,7 @@ function tline(s,x,yr,f){
  P.forEach(p=>{if(p)g+=`<rect x="${f(p.x-3.2)}" y="${f(p.y-3.2)}" width="6.4" height="6.4" transform="rotate(45 ${f(p.x)} ${f(p.y)})" style="fill:${tcol(p.v)};${ol}"/>`});
  return g;
 }
-function chart(ser,lab,dec){
+function chart(ser,lab,dec,all){
  const W=300,H=150,PL=34,PR=ser.some(s=>s.r)?30:8,PT=10,PB=22,vs=ser.filter(s=>!s.r).flatMap(s=>s.v).filter(v=>v!=null);
  if(!vs.length)return'';
  let lo=Math.min(...vs),hi=Math.max(...vs);const p=(hi-lo||1)*.2;lo=Math.max(0,lo-p);hi+=p;
@@ -358,8 +358,8 @@ function chart(ser,lab,dec){
  let g='';
  if(rv.length){[ra,(ra+rb)/2,rb].forEach(v=>{g+=`<text x="${W-PR+4}" y="${f(yr(v)+3)}" style="fill:var(--mute);font-size:10px">${nf(v,0)}</text>`});g+=`<text x="${W-PR+4}" y="${H-6}" style="fill:var(--mute);font-size:10px">°C</text>`}
  [lo,(lo+hi)/2,hi].forEach(v=>{g+=`<line x1="${PL}" x2="${W-PR}" y1="${f(y(v))}" y2="${f(y(v))}" style="stroke:var(--line)"/><text x="${PL-4}" y="${f(y(v)+3)}" text-anchor="end" style="fill:var(--mute);font-size:10px">${nf(v,dec)}</text>`});
- const st=Math.ceil(n/5);
- lab.forEach((s,i)=>{if(i%st===0)g+=`<text x="${f(x(i))}" y="${H-6}" text-anchor="middle" style="fill:var(--mute);font-size:10px">${s}</text>`});
+ const st=all?1:Math.ceil(n/5),fs=all&&n>6?8:10;
+ lab.forEach((s,i)=>{if(i%st===0)g+=`<text x="${f(x(i))}" y="${H-6}" text-anchor="middle" style="fill:var(--mute);font-size:${fs}px">${s}</text>`});
  ser.forEach(s=>{if(s.tc){g+=tline(s,x,yr,f);return}let d='',dots='',pr=false;s.v.forEach((v,i)=>{if(v==null){pr=false;return}d+=(pr?'L':'M')+f(x(i))+' '+f((s.r?yr:y)(v));pr=true;if(!s.nd)dots+=`<circle cx="${f(x(i))}" cy="${f((s.r?yr:y)(v))}" r="3.5" style="fill:${s.c}"/>`});g+=`<path d="${d}" style="fill:none;stroke:${s.c};stroke-width:2${s.d?';stroke-dasharray:5 4':''}"/>${dots}`});
  const leg=ser.map(s=>{const l=[...s.v].reverse().find(v=>v!=null);return`<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${s.tc?'conic-gradient(#2f6fe4 0 25%,#f2f4f6 0 50%,#f4c20d 0 75%,#d4101f 0)':s.c}${s.tc?';box-shadow:inset 0 0 0 1px rgba(128,128,128,.7)':''};margin-right:5px"></i>${s.n}: <b style="color:var(--ink)">${nf(l,s.r?1:dec)}${s.u||''}</b></span>`}).join('');
  return`<div class="mute" style="display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 6px">${leg}</div><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Wykres: ${esc(ser.map(s=>s.n).join(', '))}" style="display:block">${g}</svg>`;
@@ -467,10 +467,10 @@ function renderSpal(ALL){
  if(T.length<3){$('#sp1').innerHTML=note('Wykresy pojawią się po wczytaniu kilku przejazdów.');$('#sp2').innerHTML='';$('#sp3').innerHTML='';$('#sp4').innerHTML='';$('#avgSel').hidden=true;return}
  const avg=w(T),S=scatter(T.map(x=>({x:x.t.dist,y:x.t.cons,t:x.t.temp})),avg);
  $('#sp1').innerHTML=h3('Spalanie a długość trasy',0)+`<div class="mute" style="display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 6px">${dot('#2f6fe4','poniżej 0 °C')}${dot('#f2f4f6','0–10')}${dot('#f4c20d','10–25')}${dot('#d4101f','powyżej 25')}</div>`+S.svg+note(`Oś pozioma: dystans w km (skala logarytmiczna). Linia przerywana to średnia ${nf(avg,2)} l/100 km.${S.clip?` Przejazdów powyżej ${S.ymax} l/100 km: ${S.clip} (narysowane na górnej krawędzi).`:''}`);
- const bins=[['&lt;0',-1e9,0],['0–5',0,5],['5–10',5,10],['10–15',10,15],['15–20',15,20],['20+',20,1e9]],
+ const bins=[['&lt;−15',-1e9,-15],['−15…−10',-15,-10],['−10…−5',-10,-5],['−5…0',-5,0],['0–5',0,5],['5–10',5,10],['10–15',10,15],['15–20',15,20],['20+',20,1e9]],
   pick=(a,b,c)=>T.filter(({t})=>t.temp!=null&&t.temp>=a&&t.temp<b&&(c?t.dist<=12:t.dist>12)),
   B=bins.map(([l,a,b])=>({l,c:pick(a,b,1),r:pick(a,b,0)})).filter(x=>x.c.length||x.r.length),v=a=>a.length>=2?w(a):null;
- $('#sp2').innerHTML=h3('Spalanie a temperatura: miasto i trasa',18)+(B.some(x=>v(x.c)!=null||v(x.r)!=null)?chart([{n:'Miasto (do 12 km)',c:'var(--org)',v:B.map(x=>v(x.c))},{n:'Trasa (powyżej 12 km)',c:'var(--ev)',v:B.map(x=>v(x.r))}],B.map(x=>x.l),1)+note('Oś pozioma: temperatura w °C. Punkt pojawia się od 2 przejazdów w przedziale. Przejazdów (miasto / trasa): '+B.map(x=>`${x.l}: ${x.c.length}/${x.r.length}`).join(', ')+'.'):note('Za mało przejazdów z temperaturą. Ustaw miasto i uzupełnij temperatury w karcie Temperatura.'));
+ $('#sp2').innerHTML=h3('Spalanie a temperatura: miasto i trasa',18)+(B.some(x=>v(x.c)!=null||v(x.r)!=null)?chart([{n:'Miasto (do 12 km)',c:'var(--org)',v:B.map(x=>v(x.c))},{n:'Trasa (powyżej 12 km)',c:'var(--ev)',v:B.map(x=>v(x.r))}],B.map(x=>x.l),1,1)+note('Oś pozioma: temperatura w °C. Punkt pojawia się od 2 przejazdów w przedziale. Przejazdów (miasto / trasa): '+B.map(x=>`${x.l}: ${x.c.length}/${x.r.length}`).join(', ')+'.'):note('Za mało przejazdów z temperaturą. Ustaw miasto i uzupełnij temperatury w karcie Temperatura.'));
  const I=T.filter(x=>x.t.dist-(x.t.evDist||0)>=2),ik=x=>x.t.dist-(x.t.evDist||0);
  $('#sp4').innerHTML=h3('Spalanie silnika spalinowego a długość trasy',18)+(I.length>=3?(()=>{const A=sum(I,x=>x.r.fuel)/sum(I,ik)*100,S=scatter(I.map(x=>({x:x.t.dist,y:x.r.fuel/ik(x)*100,t:x.t.temp})),A,'spalanie silnika spalinowego a długość trasy');
   return`<div class="mute" style="display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 6px">${dot('#2f6fe4','poniżej 0 °C')}${dot('#f2f4f6','0–10')}${dot('#f4c20d','10–25')}${dot('#d4101f','powyżej 25')}</div>`+S.svg+note(`Paliwo na 100 km jazdy spalinowej, bez kilometrów w trybie EV. Oś pozioma: dystans przejazdu w km (skala logarytmiczna). Linia przerywana to średnia ${nf(A,1)} l/100 km. Pominąłem ${T.length-I.length} z ${T.length} przejazdów z mniej niż 2 km jazdy spalinowej, bo ich wynik jest zbyt przypadkowy.${S.clip?` Przejazdów powyżej ${S.ymax} l/100 km: ${S.clip} (narysowane na górnej krawędzi).`:''}`)})():note('Za mało przejazdów z co najmniej 2 km jazdy spalinowej.'));
